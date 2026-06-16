@@ -2,8 +2,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::{
-    dto::user::update_user_request::UpdateUserRequest, errors::app_error::AppError,
-    repositories::user_repository::UserRepository,
+    domain::user::User, dto::user::update_user_request::UpdateUserRequest,
+    errors::app_error::AppError, repositories::user_repository::UserRepository,
 };
 
 pub struct UserService;
@@ -25,7 +25,7 @@ impl UserService {
         pool: &PgPool,
         user_id: Uuid,
         body: UpdateUserRequest,
-    ) -> Result<crate::domain::user::User, AppError> {
+    ) -> Result<User, AppError> {
         if let Some(ref nick_name) = body.nick_name {
             let existing = UserRepository::find_by_nick_name(pool, nick_name, user_id)
                 .await
@@ -70,5 +70,17 @@ impl UserService {
             .map_err(|e| AppError::Database(e.to_string()))?;
 
         Ok(users)
+    }
+
+    pub async fn update_permit_by_user_id(
+        pool: &PgPool,
+        user_id: Uuid,
+        permit_id: Uuid,
+    ) -> Result<(), AppError> {
+        UserRepository::update_permit(pool, &user_id, &permit_id)
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+
+        Ok(())
     }
 }

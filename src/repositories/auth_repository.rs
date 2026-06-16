@@ -3,8 +3,7 @@ use uuid::Uuid;
 
 use crate::{
     domain::{user::User, user_with_auth::UserWithAuth},
-    models::auth::ManuelAuth,
-    models::auth::Tokens,
+    models::auth::{ManuelAuth, Tokens},
     services::jwt_service::JwtService,
 };
 
@@ -16,15 +15,16 @@ impl AuthRepository {
         email: String,
         password_hash: String,
         permit_id: Uuid,
+        permissions: Vec<String>,
     ) -> Result<(User, ManuelAuth, Tokens), sqlx::Error> {
         let mut tx = pool.begin().await?;
 
         let user = sqlx::query_as::<_, User>(
             r#"
-            INSERT INTO users (id, email, permit_id, created_at, updated_at)
-            VALUES ($1, $2, $3, NOW(), NOW())
-            RETURNING *
-            "#,
+        INSERT INTO users (id, email, permit_id, created_at, updated_at)
+        VALUES ($1, $2, $3, NOW(), NOW())
+        RETURNING *
+        "#,
         )
         .bind(Uuid::new_v4())
         .bind(email.clone())
@@ -32,7 +32,7 @@ impl AuthRepository {
         .fetch_one(&mut *tx)
         .await?;
 
-        let token_pair = JwtService::generate_tokens(&user.id.to_string())
+        let token_pair = JwtService::generate_tokens(&user.id.to_string(), permissions)
             .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
 
         let tokens = Self::save_tokens(
@@ -45,10 +45,10 @@ impl AuthRepository {
 
         let manuel_auth = sqlx::query_as::<_, ManuelAuth>(
             r#"
-            INSERT INTO manuel_auth (id, email, password, user_id, token_id, created_at, updated_at)
-            VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
-            RETURNING *
-            "#,
+        INSERT INTO manuel_auth (id, email, password, user_id, token_id, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+        RETURNING *
+        "#,
         )
         .bind(Uuid::new_v4())
         .bind(email)
@@ -131,6 +131,28 @@ impl AuthRepository {
         .await?;
 
         Ok(row.map(|(id,)| id))
+    }
+
+    pub async fn find_permissions_by_user_id(
+        pool: &PgPool,
+        user_id: Uuid,
+    ) -> Result<Vec<String>, sqlx::Error> {
+        let rows: Vec<(String,)> = sqlx::query_as(
+            r#"
+        SELECT p.name
+        FROM permissions p
+        INNER JOIN permit_permissions pp ON pp.permission_id = p.id
+        INNER JOIN permits per ON per.id = pp.permit_id
+        INNER JOIN users u ON u.permit_id = per.id
+        WHERE u.id = $1
+        AND u.deleted_at IS NULL
+        "#,
+        )
+        .bind(user_id)
+        .fetch_all(pool)
+        .await?;
+
+        Ok(rows.into_iter().map(|(name,)| name).collect())
     }
 
     pub async fn update_password(

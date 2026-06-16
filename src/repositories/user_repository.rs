@@ -1,4 +1,4 @@
-use sqlx::PgPool;
+use sqlx::{Error as SqlxError, PgPool, query_as};
 use uuid::Uuid;
 
 use crate::domain::user::User;
@@ -6,8 +6,8 @@ use crate::domain::user::User;
 pub struct UserRepository;
 
 impl UserRepository {
-    pub async fn find_by_id(pool: &PgPool, user_id: Uuid) -> Result<Option<User>, sqlx::Error> {
-        let user = sqlx::query_as::<_, User>(
+    pub async fn find_by_id(pool: &PgPool, user_id: Uuid) -> Result<Option<User>, SqlxError> {
+        let user = query_as::<_, User>(
             r#"
             SELECT * FROM users
             WHERE id = $1
@@ -26,7 +26,7 @@ impl UserRepository {
         nick_name: &str,
         exclude_user_id: Uuid,
     ) -> Result<Option<User>, sqlx::Error> {
-        let user = sqlx::query_as::<_, User>(
+        let user = query_as::<_, User>(
             r#"
             SELECT * FROM users
             WHERE nick_name = $1
@@ -49,8 +49,8 @@ impl UserRepository {
         last_name: Option<String>,
         nick_name: Option<String>,
         photo: Option<String>,
-    ) -> Result<User, sqlx::Error> {
-        let user = sqlx::query_as::<_, User>(
+    ) -> Result<User, SqlxError> {
+        let user = query_as::<_, User>(
             r#"
             UPDATE users
             SET
@@ -75,8 +75,8 @@ impl UserRepository {
         Ok(user)
     }
 
-    pub async fn find_all(pool: &PgPool) -> Result<Vec<User>, sqlx::Error> {
-        let users = sqlx::query_as::<_, User>(
+    pub async fn find_all(pool: &PgPool) -> Result<Vec<User>, SqlxError> {
+        let users = query_as::<_, User>(
             r#"
         SELECT * FROM users
         WHERE deleted_at IS NULL
@@ -93,7 +93,7 @@ impl UserRepository {
         pool: &PgPool,
         user_id: Uuid,
     ) -> Result<Option<String>, sqlx::Error> {
-        let row: Option<(String,)> = sqlx::query_as(
+        let row: Option<(String,)> = query_as(
             r#"
         SELECT p.name FROM permits p
         INNER JOIN users u ON u.permit_id = p.id
@@ -106,5 +106,26 @@ impl UserRepository {
         .await?;
 
         Ok(row.map(|(name,)| name))
+    }
+
+    pub async fn update_permit(
+        pool: &PgPool,
+        user_id: &Uuid,
+        permit_id: &Uuid,
+    ) -> Result<(), sqlx::Error> {
+        sqlx::query(
+            r#"
+        UPDATE users
+        SET permit_id = $1,
+            updated_at = NOW()
+        WHERE id = $2
+        "#,
+        )
+        .bind(permit_id)
+        .bind(user_id)
+        .execute(pool)
+        .await?;
+
+        Ok(())
     }
 }

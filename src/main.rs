@@ -30,7 +30,7 @@ async fn main() -> Result<(), AppError> {
 
     let pool = PgPool::connect(&database_url)
         .await
-        .map_err(|e| AppError::Database(e.to_string()))?;
+        .map_err(|e: sqlx::Error| AppError::Database(e.to_string()))?;
 
     let email_service = EmailService::new()?;
     email_service.verify_connection().await?;

@@ -5,6 +5,7 @@ use axum::{
     middleware::Next,
     response::{IntoResponse, Response},
 };
+use chrono::Utc;
 
 use crate::{errors::app_error::AppError, services::jwt_service::JwtService, state::AppState};
 
@@ -33,12 +34,12 @@ pub async fn auth_middleware(
         }
     };
 
-    let now = chrono::Utc::now().timestamp() as usize;
+    let now = Utc::now().timestamp() as usize;
     if claims.exp < now {
         return AppError::Unauthorized("Token has expired".into()).into_response();
     }
 
-    req.extensions_mut().insert(std::sync::Arc::new(claims));
+    req.extensions_mut().insert(claims);
 
     next.run(req).await
 }

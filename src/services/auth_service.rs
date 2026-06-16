@@ -9,6 +9,7 @@ use crate::{
     errors::app_error::AppError,
     repositories::{
         auth_repository::AuthRepository, password_reset_repository::PasswordResetRepository,
+        permit_repository::PermitRepository,
     },
     services::{
         email_service::EmailService, jwt_service::JwtService, password_service::PasswordService,
@@ -40,11 +41,15 @@ impl AuthService {
                 )
             })?;
 
+        let permissions = PermitRepository::find_permissions_by_permit_id(pool, permit_id)
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+
         let password_hash =
             PasswordService::hash(&password).map_err(|e| AppError::Internal(e.to_string()))?;
 
         let (user, manuel_auth, tokens) =
-            AuthRepository::create(pool, email, password_hash, permit_id)
+            AuthRepository::create(pool, email, password_hash, permit_id, permissions)
                 .await
                 .map_err(|e| AppError::Database(e.to_string()))?;
 
@@ -73,8 +78,11 @@ impl AuthService {
         if !PasswordService::verify(&password, &user.password) {
             return Err(AppError::Unauthorized("Invalid credentials".into()));
         }
+        let permissions = AuthRepository::find_permissions_by_user_id(pool, user.id)
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
 
-        let token_pair = JwtService::generate_tokens(&user.id.to_string())
+        let token_pair = JwtService::generate_tokens(&user.id.to_string(), permissions)
             .map_err(|e| AppError::Internal(e.to_string()))?;
 
         AuthRepository::save_tokens(
@@ -113,7 +121,11 @@ impl AuthService {
             return Err(AppError::NotFound("Token record not found".into()));
         }
 
-        let token_pair = JwtService::generate_tokens(&user.id.to_string())
+        let permissions = AuthRepository::find_permissions_by_user_id(pool, user.id)
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+
+        let token_pair = JwtService::generate_tokens(&user.id.to_string(), permissions)
             .map_err(|e| AppError::Internal(e.to_string()))?;
 
         AuthRepository::save_tokens(

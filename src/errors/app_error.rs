@@ -1,3 +1,5 @@
+use core::fmt;
+
 use axum::{Json, http::StatusCode, response::IntoResponse};
 use serde::Serialize;
 
@@ -52,5 +54,11 @@ impl IntoResponse for AppError {
         });
 
         (status, body).into_response()
+    }
+}
+
+impl fmt::Display for AppError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.message())
     }
 }

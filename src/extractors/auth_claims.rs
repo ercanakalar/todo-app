@@ -1,10 +1,10 @@
-use std::sync::Arc;
+use axum::extract::FromRequestParts;
+use axum::http::request::Parts;
 
-use axum::{extract::FromRequestParts, http::request::Parts};
+use crate::errors::app_error::AppError;
+use crate::extractors::jwt_claim::Claims;
 
-use crate::{dto::auth::jwt_claim::Claims, errors::app_error::AppError};
-
-pub struct AuthClaims(pub Arc<Claims>);
+pub struct AuthClaims(pub Claims);
 
 impl<S> FromRequestParts<S> for AuthClaims
 where
@@ -15,7 +15,7 @@ where
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
         parts
             .extensions
-            .get::<Arc<Claims>>()
+            .get::<Claims>()
             .cloned()
             .map(AuthClaims)
             .ok_or_else(|| AppError::Unauthorized("Missing claims".into()))
